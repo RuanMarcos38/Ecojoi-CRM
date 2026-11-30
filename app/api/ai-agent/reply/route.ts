@@ -20,6 +20,7 @@ const schema = z.object({
   body: z.string().trim().min(1).max(4000),
   summary: z.string().trim().max(8000).optional().nullable(),
   next_action: z.string().trim().max(2000).optional().nullable(),
+  handoff_to_waiting: z.boolean().optional().default(false),
   usage: usageSchema.optional()
 });
 
@@ -38,14 +39,14 @@ export async function POST(req: Request) {
 
     const { data: conversation, error: conversationError } = await supabase
       .from('conversations')
-      .select('id,channel,attendance_state,last_inbound_at,first_response_at,contact:contacts(phone)')
+      .select('id,channel,status,attendance_state,last_inbound_at,first_response_at,contact:contacts(phone)')
       .eq('id', input.conversation_id)
       .eq('tenant_id', input.tenant_id)
       .maybeSingle();
 
     if (conversationError) throw conversationError;
     if (!conversation) return NextResponse.json({ error: 'not_found' }, { status: 404 });
-    if (conversation.attendance_state !== 'automatic') {
+    if (conversation.attendance_state !== 'automatic' || conversation.status === 'closed') {
       return NextResponse.json({ error: 'conversation_not_in_automatic_mode' }, { status: 409 });
     }
     if (conversation.channel === 'whatsapp' && !(await canSendFreeformWhatsApp(input.tenant_id, conversation.last_inbound_at))) {
@@ -113,6 +114,15 @@ export async function POST(req: Request) {
       .update(conversationPatch)
       .eq('id', input.conversation_id)
       .eq('tenant_id', input.tenant_id);
+
+    if (input.handoff_to_waiting && input.next_action === 'aguardando_vendedor'
+        && conversation.channel === 'whatsapp') {
+      const { error: handoffError } = await supabase.from('conversations')
+        .update({ attendance_state: 'waiting', assigned_to: null, attendance_changed_at: now })
+        .eq('tenant_id', input.tenant_id).eq('id', input.conversation_id)
+        .eq('attendance_state', 'automatic').neq('status', 'closed');
+      if (handoffError) throw handoffError;
+    }
 
     if(input.usage){
       const totalTokens=Number(input.usage.input_tokens??0)+Number(input.usage.output_tokens??0);
