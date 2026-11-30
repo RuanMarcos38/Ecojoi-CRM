@@ -816,6 +816,7 @@ export default function Atendimento() {
           unsupported_file_type: 'Este tipo de arquivo não é permitido.',
           ffmpeg_unavailable: 'Conversão de áudio indisponível no servidor. Instale FFmpeg antes de enviar gravações.',
           audio_conversion_failed: 'Não foi possível preparar um áudio compatível. Grave novamente ou use MP3.',
+          video_too_large: 'O vídeo MP4 deve ter no máximo 16 MB para envio pelo WhatsApp.',
           audio_too_large: 'Áudio excede o limite de 16 MB do WhatsApp.',
           conversation_not_in_human_service: 'Assuma o atendimento antes de enviar anexos.',
           whatsapp_window_closed: 'A janela de 24 horas terminou. Envie um template aprovado antes de anexar arquivos.'
@@ -1467,7 +1468,7 @@ export default function Atendimento() {
               <div className={styles.composerTools}>
                 <button type="button" className={styles.composerIcon} onClick={() => setEmojiOpen(v => !v)} title="Emojis" aria-label="Emoji" aria-expanded={emojiOpen}><Smile size={22}/></button>
                 <button type="button" className={styles.composerIcon} onClick={() => fileInput.current?.click()} disabled={sendingMedia} title="Anexar arquivo" aria-label="Anexar arquivo"><Paperclip size={22}/></button>
-                <input ref={fileInput} type="file" hidden onChange={onFileChange} accept="image/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" />
+                <input ref={fileInput} type="file" hidden onChange={onFileChange} accept="image/*,audio/*,video/mp4,.mp4,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt" />
                 {emojiOpen && <div className={styles.emojiPicker}>{EMOJIS.map(emoji => <button key={emoji} type="button" onClick={() => { draftVersion.current++; setText(value => value + emoji); setEmojiOpen(false); }}>{emoji}</button>)}</div>}
               </div>
               {recording ? <div className={styles.recording}><span className={styles.recordDot}/><b>Gravando áudio</b><span>{String(Math.floor(recordSeconds / 60)).padStart(2,'0')}:{String(recordSeconds % 60).padStart(2,'0')}</span></div> : <div className={styles.messageInputWrap}>{quickMatches.length > 0 && <div className={styles.quickReplies}>{quickMatches.map(reply => <button type="button" key={reply.id} onClick={() => applyQuickReply(reply)}><b>/{reply.shortcut}</b><span>{reply.title}</span></button>)}</div>}<textarea ref={textInput} lang="pt-BR" spellCheck={true} rows={1} value={text} onChange={e => { draftVersion.current++; setText(e.target.value); }}
