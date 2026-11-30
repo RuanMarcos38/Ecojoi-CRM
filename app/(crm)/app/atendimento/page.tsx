@@ -356,10 +356,10 @@ export default function Atendimento() {
     if (!response.ok) return;
     const { data } = await response.json();
     const next: Conversation[] = data ?? [];
-    const pinnedId = pinnedConversation.current;
-    if (pinnedId && !next.some(item => item.id === pinnedId)) {
-      const pinned = await fetchConversation(pinnedId);
-      if (pinned) next.push(pinned);
+    const selectedId = pinnedConversation.current ?? hydratedId;
+    if (selectedId && !next.some(item => item.id === selectedId)) {
+      const selected = await fetchConversation(selectedId);
+      if (selected) next.push(selected);
     }
     if (sequence < appliedRefresh.current) return;
     appliedRefresh.current = sequence;
@@ -501,7 +501,7 @@ export default function Atendimento() {
     return byIdentity;
   }, [items]);
 
-  const filterByAttendant = showFinished || queue !== 'automatic';
+  const filterByAttendant = showFinished || queue === 'in_service';
   const activeAttendantFilter = filterByAttendant ? attendantFilter : '';
 
   const filtered = useMemo(() => {
