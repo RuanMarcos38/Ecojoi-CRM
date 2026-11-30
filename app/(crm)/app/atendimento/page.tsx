@@ -614,6 +614,19 @@ export default function Atendimento() {
     return () => document.removeEventListener('visibilitychange', markRead);
   }, [activeId, explicitlyOpened, mobileChatOpen, lastIncoming, readKey, readState]);
 
+  function markActiveUnread() {
+    if (!activeId || !lastIncoming || !readState || readState.key !== readKey) return;
+    const previous = readState.data.conversations[activeId] ?? readState.data.since;
+    const next = {
+      ...readState.data,
+      conversations: { ...readState.data.conversations, [activeId]: Math.min(previous, lastIncoming - 1) }
+    };
+    // Keep the manual marker until the operator deliberately opens the conversation again.
+    setExplicitlyOpened(null);
+    setReadState({ key: readKey, data: next });
+    try { localStorage.setItem(readKey, JSON.stringify(next)); } catch {}
+  }
+
   function unreadCount(conversation: Conversation) {
     if ((!canTransfer && conversation.assigned_to && conversation.assigned_to !== me?.userId) || conversation.channel !== 'whatsapp' || !readState || readState.key !== readKey) return 0;
     const after = readState.data.conversations[conversation.id] ?? readState.data.since;
@@ -1389,6 +1402,9 @@ export default function Atendimento() {
               </select>}
               <button type="button" className="btn btn-secondary" aria-label="Diminuir fonte das mensagens" title="Diminuir fonte" disabled={fontSize <= 12} onClick={() => changeFontSize(-2)}>A−</button>
               <button type="button" className="btn btn-secondary" aria-label="Aumentar fonte das mensagens" title="Aumentar fonte" disabled={fontSize >= 22} onClick={() => changeFontSize(2)}>A+</button>
+              {active.channel === 'whatsapp' && (canTransfer || !active.assigned_to || ownsActive) &&
+                <button type="button" className="btn btn-secondary" disabled={!lastIncoming || readState?.key !== readKey}
+                  onClick={markActiveUnread}>Marcar como não lida</button>}
               {active.status !== 'closed' && active.attendance_state !== 'in_service' && <button className="btn btn-primary" disabled={changingState} onClick={() => void changeAttendance('in_service')}><UserCheck size={15}/>Assumir</button>}
               <button className="btn btn-secondary" disabled={changingState || !ownsActive || active.status === 'closed' || active.attendance_state === 'waiting'} onClick={() => void changeAttendance('waiting')}><Clock3 size={15}/>Esperar</button>
               <button className="btn btn-secondary" disabled={changingState || !ownsActive || active.status === 'closed' || active.attendance_state !== 'in_service'} onClick={() => void changeAttendance('automatic')}><Bot size={15}/>Agente IA</button>
