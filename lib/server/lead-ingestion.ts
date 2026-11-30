@@ -313,7 +313,7 @@ export async function ingestLead(input: IngestLeadInput) {
     const crmChannel = channel === 'external' ? 'internal' : channel;
     const { data: openConversation, error: openConversationError } = await admin
       .from('conversations')
-      .select('id,assigned_to,attendance_state')
+      .select('id,assigned_to,attendance_state,ai_next_action')
       .eq('tenant_id', input.tenantId)
       .eq('contact_id', contactId)
       .eq('channel', crmChannel)
@@ -325,11 +325,15 @@ export async function ingestLead(input: IngestLeadInput) {
       .maybeSingle();
 
     if (openConversationError) throw openConversationError;
+    const { data: settings } = crmChannel === 'whatsapp' && !input.historicalMessage && !openConversation
+      ? await admin.from('tenant_settings').select('ai_agent_config').eq('tenant_id', input.tenantId).maybeSingle()
+      : { data: null };
+    const startAutomatic = settings?.ai_agent_config?.auto_triage_new_whatsapp === true;
     const eligibleOwner = ownerId && crmChannel === 'whatsapp' && (!openConversation || openConversation.attendance_state === 'waiting')
       ? (await hasAttendanceCapacity(input.tenantId, ownerId, true).catch(() => false) ? ownerId : null) : ownerId;
     if (openConversation?.id) {
       conversationId = openConversation.id;
-      if (!outboundHistory && !openConversation.assigned_to && openConversation.attendance_state === 'waiting' && eligibleOwner) {
+      if (!outboundHistory && !openConversation.assigned_to && openConversation.attendance_state === 'waiting' && openConversation.ai_next_action !== 'aguardando_vendedor' && eligibleOwner) {
         await admin
           .from('conversations')
           .update({
@@ -351,8 +355,8 @@ export async function ingestLead(input: IngestLeadInput) {
           contact_id: contactId,
           channel: crmChannel,
           status: 'open',
-          assigned_to: eligibleOwner,
-          attendance_state: eligibleOwner ? 'in_service' : 'waiting',
+          assigned_to: startAutomatic ? null : eligibleOwner,
+          attendance_state: startAutomatic ? 'automatic' : eligibleOwner ? 'in_service' : 'waiting',
           attendance_changed_at: new Date().toISOString()
         })
         .select('id')
@@ -431,7 +435,7 @@ export async function ingestLead(input: IngestLeadInput) {
         .eq('tenant_id', input.tenantId).eq('id', conversationId).neq('status', 'closed')
         .is('last_inbound_at', null).select('id,assigned_to,attendance_state').maybeSingle();
       if (claimError) console.warn('[attendance] Falha ao verificar primeiro contato');
-      if (firstInbound) {
+      if (firstInbound && firstInbound.attendance_state !== 'automatic') {
         const assigneeId = firstInbound.attendance_state === 'in_service' ? firstInbound.assigned_to : null;
         await sendAttendanceWelcome(admin, input.tenantId, conversationId, phone, providedName, assigneeId).catch(() => {
           console.warn('[attendance] Falha ao enviar boas-vindas');
