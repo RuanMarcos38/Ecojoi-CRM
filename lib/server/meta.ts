@@ -210,7 +210,7 @@ export async function sendWhatsAppMedia(
     const mediaId = media?.id;
     if (!mediaId) throw new Error('Meta did not return a media id.');
 
-    const type = file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : 'document';
+    const type = file.type.startsWith('image/') ? 'image' : file.type.startsWith('audio/') ? 'audio' : file.type.startsWith('video/') ? 'video' : 'document';
     const payload: Record<string, unknown> = {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
@@ -220,6 +220,7 @@ export async function sendWhatsAppMedia(
 
     if (type === 'image') payload.image = { id: mediaId, ...(caption ? { caption } : {}) };
     if (type === 'audio') payload.audio = { id: mediaId, ...(file.type.toLowerCase().includes('ogg') && file.type.toLowerCase().includes('opus') ? { voice: true } : {}) };
+    if (type === 'video') payload.video = { id: mediaId, ...(caption ? { caption } : {}) };
     if (type === 'document') payload.document = { id: mediaId, filename: file.name, ...(caption ? { caption } : {}) };
 
     const sent = await graphRequest(`${phoneNumberId}/messages`, {
