@@ -358,7 +358,7 @@ export async function sendEvolutionMedia(
           method: 'POST',
           body: JSON.stringify({
             number: recipient,
-            mediatype: file.type.startsWith('image/') ? 'image' : 'document',
+            mediatype: file.type.startsWith('video/') ? 'video' : file.type.startsWith('image/') ? 'image' : 'document',
             mimetype: file.type || 'application/octet-stream',
             caption: caption || '',
             media: base64,

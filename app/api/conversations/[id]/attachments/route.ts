@@ -11,7 +11,7 @@ import { enqueueOutbound } from '@/lib/server/outbound-queue';
 const BUCKET = 'ecojoi-message-attachments';
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
 const ALLOWED = new Set([
-  'image/jpeg','image/png','image/webp','image/gif',
+  'image/jpeg','image/png','image/webp','image/gif','video/mp4',
   'audio/webm','audio/ogg','audio/mpeg','audio/mp4','audio/wav','audio/aac','audio/amr',
   'application/pdf','text/plain','text/csv',
   'application/vnd.ms-excel',
@@ -67,6 +67,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         detectedMime = 'image/png';
       } else if (/\.m4a$/i.test(attachment.name) && signature.slice(4, 8) === 'ftyp') {
         detectedMime = 'audio/mp4';
+      } else if (/\.mp4$/i.test(attachment.name) && signature.slice(4, 8) === 'ftyp') {
+        detectedMime = 'video/mp4';
       }
       if (detectedMime) file = new File([attachment], attachment.name, { type: detectedMime });
     }
@@ -90,6 +92,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     if (conversation.channel === 'whatsapp' && !(await canSendFreeformWhatsApp(ctx.tenantId, conversation.last_inbound_at))) {
       return NextResponse.json({ error: 'whatsapp_window_closed', template_required: true }, { status: 409 });
+    }
+
+    if (conversation.channel === 'whatsapp' && file.type === 'video/mp4' && file.size > 16 * 1024 * 1024) {
+      return NextResponse.json({ error: 'video_too_large' }, { status: 413 });
     }
 
     // The provider accepts an HTTP request before it validates the media codec.
