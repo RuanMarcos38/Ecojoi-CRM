@@ -501,6 +501,9 @@ export default function Atendimento() {
     return byIdentity;
   }, [items]);
 
+  const filterByAttendant = showFinished || queue !== 'automatic';
+  const activeAttendantFilter = filterByAttendant ? attendantFilter : '';
+
   const filtered = useMemo(() => {
     const needle = search.trim().toLowerCase();
     const matching = items.filter(item => {
@@ -508,7 +511,7 @@ export default function Atendimento() {
       if (showFinished && item.channel === 'whatsapp' && openWhatsApp.has(conversationListKey(item))) return false;
       if (!showFinished && (item.attendance_state ?? 'waiting') !== queue) return false;
       if (unreadOnly && unreadCount(item) === 0 && !(item.id === activeId && item.id === explicitlyOpened)) return false;
-      if (attendantFilter && (attendantFilter === 'unassigned' ? Boolean(item.assigned_to) : item.assigned_to !== attendantFilter)) return false;
+      if (activeAttendantFilter && (activeAttendantFilter === 'unassigned' ? Boolean(item.assigned_to) : item.assigned_to !== activeAttendantFilter)) return false;
       if (tagFilter && !item.contact?.contact_tags?.some(({ tag }) => tag?.id === tagFilter)) return false;
       if (channelFilter && item.channel !== channelFilter) return false;
       if (originFilter && acquisitionSource(item.contact) !== originFilter) return false;
@@ -530,7 +533,7 @@ export default function Atendimento() {
     }
     const grouped = [...distinct.values()].sort((a, b) => conversationActivity(b) - conversationActivity(a));
     return oldestFirst ? grouped.reverse() : grouped;
-  }, [items, openWhatsApp, queue, showFinished, search, attendantFilter, tagFilter, channelFilter, originFilter, oldestFirst, unreadOnly, readState, readKey, activeId, explicitlyOpened]);
+  }, [items, openWhatsApp, queue, showFinished, search, activeAttendantFilter, tagFilter, channelFilter, originFilter, oldestFirst, unreadOnly, readState, readKey, activeId, explicitlyOpened]);
   useEffect(() => {
     const current = items.find(item => item.id === activeId);
     const reopened = showFinished && current?.status === 'closed' && current.channel === 'whatsapp'
@@ -1347,16 +1350,16 @@ export default function Atendimento() {
         )}
         {openingError && <div className={styles.errorBar} role="alert">{openingError}</div>}
         <details className={styles.attendanceFilters}>
-          <summary>Filtros de atendimento{(search || tagFilter || channelFilter || attendantFilter || originFilter || oldestFirst || unreadOnly) && <span> · Ativos</span>}</summary>
+          <summary>Filtros de atendimento{(search || tagFilter || channelFilter || activeAttendantFilter || originFilter || oldestFirst || unreadOnly) && <span> · Ativos</span>}</summary>
           <div className={styles.attendanceFilterFields}>
             <label className={styles.attendanceFilterSearch}><Search size={16}/><input className="input" aria-label="Nome, telefone ou mensagem" value={search} onChange={e => setSearch(e.target.value)} placeholder="Nome, telefone ou mensagem" /></label>
             <label style={{display:'flex',alignItems:'center',gap:8}}><input type="checkbox" checked={unreadOnly} onChange={event => setUnreadOnly(event.target.checked)}/> Somente não lidas</label>
-            <select className="select" aria-label="Atendente" value={attendantFilter} onChange={event => setAttendantFilter(event.target.value)}><option value="">Todos atendentes</option><option value="unassigned">Sem atendente</option>{filterOptions.attendants.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
+            {filterByAttendant && <select className="select" aria-label="Atendente" value={attendantFilter} onChange={event => setAttendantFilter(event.target.value)}><option value="">Todos atendentes</option><option value="unassigned">Sem atendente</option>{filterOptions.attendants.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>}
             <select className="select" aria-label="Tag" value={tagFilter} onChange={event => setTagFilter(event.target.value)}><option value="">Todas tags</option>{filterOptions.tags.map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select>
             <select className="select" aria-label="Canal" value={channelFilter} onChange={event => setChannelFilter(event.target.value)}><option value="">Todos canais</option>{filterOptions.channels.map(channel => <option key={channel} value={channel}>{channelName(channel)}</option>)}</select>
             <select className="select" aria-label="Origem" value={originFilter} onChange={event => setOriginFilter(event.target.value)}><option value="">Todas origens</option>{filterOptions.origins.map(origin => <option key={origin}>{origin}</option>)}</select>
             <select className="select" aria-label="Ordem por última atividade" value={oldestFirst ? 'oldest' : 'recent'} onChange={e => setOldestFirst(e.target.value === 'oldest')}><option value="recent">Mais recentes</option><option value="oldest">Mais antigas</option></select>
-            <button className="btn btn-secondary" type="button" disabled={!search && !attendantFilter && !tagFilter && !channelFilter && !originFilter && !oldestFirst && !unreadOnly} onClick={() => { setSearch(''); setAttendantFilter(''); setTagFilter(''); setChannelFilter(''); setOriginFilter(''); setOldestFirst(false); setUnreadOnly(false); }}>Limpar filtros</button>
+            <button className="btn btn-secondary" type="button" disabled={!search && !activeAttendantFilter && !tagFilter && !channelFilter && !originFilter && !oldestFirst && !unreadOnly} onClick={() => { setSearch(''); setAttendantFilter(''); setTagFilter(''); setChannelFilter(''); setOriginFilter(''); setOldestFirst(false); setUnreadOnly(false); }}>Limpar filtros</button>
           </div>
         </details>
         <button type="button" className="btn btn-secondary" aria-pressed={soundEnabled} onClick={() => void toggleNotificationSound()}>
