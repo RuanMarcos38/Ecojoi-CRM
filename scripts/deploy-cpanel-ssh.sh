@@ -27,7 +27,9 @@ if ! LC_ALL=C tar --no-same-owner -xzf - -C "$stage" 2>"$stage/extract.log"; the
   if grep -Fq 'Disk quota exceeded' "$stage/extract.log" &&
     [[ "$(realpath "$state")" == /home/ecojoi/repositories/.ecojoi-crm-releases ]] &&
     [[ "$(cat "$app/DEPLOY_SOURCE_SHA")" == 7d7d42b4aa17dac093477126c225aa0901af9528 ]] &&
-    mkdir "$state/quota-cleanup-7d7d42b"; then
+    [[ ! -e "$state/quota-cleanup-7d7d42b" ]]; then
+    rm -rf -- "$stage"
+    mkdir "$state/quota-cleanup-7d7d42b"
     mapfile -t backups < <(
       find "$state" -mindepth 1 -maxdepth 1 -type d -name 'rollback.*' -printf '%T@ %f\n' |
         sort -n | cut -d' ' -f2-
