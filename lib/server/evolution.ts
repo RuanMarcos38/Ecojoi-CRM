@@ -425,6 +425,8 @@ function unwrapInboundMessage(message: any, allowViewOnce = true) {
   return message;
 }
 
+const UNAVAILABLE_INBOUND_BODY = 'Conteúdo indisponível no CRM. Consulte a conversa no WhatsApp.';
+
 function textFromMessage(message: any) {
   return message?.conversation
     || message?.extendedTextMessage?.text
@@ -687,7 +689,7 @@ async function processInboundMessage(instanceName: string, data: any, recovered 
     }
 
     if (!body) {
-      body = message?.stickerMessage ? 'Figurinha recebida' : type === 'audio' ? 'Mensagem de voz' : type === 'image' ? 'Imagem' : type === 'file' ? 'Arquivo' : 'Conteúdo indisponível no CRM. Consulte a conversa no WhatsApp.';
+      body = message?.stickerMessage ? 'Figurinha recebida' : type === 'audio' ? 'Mensagem de voz' : type === 'image' ? 'Imagem' : type === 'file' ? 'Arquivo' : UNAVAILABLE_INBOUND_BODY;
     }
 
     const received = await ingestLead({
@@ -947,6 +949,35 @@ export async function reconcileRecentEvolutionMessages(fastTenantId?: string) {
       }
 
       if (fastTenantId) continue;
+      const recoverableTexts = new Map<string, string>();
+      for (const record of candidates) {
+        if (record.key.fromMe) continue;
+        const original = unwrapInboundMessage(record.message, false);
+        if (!original || original.reactionMessage || original.protocolMessage || inboundType(original) !== 'text') continue;
+        const body = textFromMessage(original);
+        if (typeof body === 'string' && body.trim() && body !== UNAVAILABLE_INBOUND_BODY) {
+          recoverableTexts.set(String(record.key.id), body);
+        }
+      }
+
+      if (recoverableTexts.size) {
+        const { data: placeholders, error: placeholderError } = await admin.from('messages')
+          .select('id,provider_message_id')
+          .eq('tenant_id', tenant.tenant_id).eq('direction', 'inbound').eq('message_type', 'text')
+          .eq('body', UNAVAILABLE_INBOUND_BODY).is('attachment_path', null)
+          .in('provider_message_id', [...recoverableTexts.keys()]);
+        if (placeholderError) throw placeholderError;
+        for (const placeholder of placeholders ?? []) {
+          const body = recoverableTexts.get(placeholder.provider_message_id ?? '');
+          if (!body) continue;
+          const { data: repaired, error: repairError } = await admin.from('messages').update({ body })
+            .eq('tenant_id', tenant.tenant_id).eq('id', placeholder.id)
+            .eq('body', UNAVAILABLE_INBOUND_BODY).is('attachment_path', null).select('id').maybeSingle();
+          if (repairError) throw repairError;
+          if (repaired) recovered++;
+        }
+      }
+
       const photoIds = candidates.filter(record => {
         const message = unwrapInboundMessage(record.message, false);
         return Boolean((message?.imageMessage && !message.imageMessage.viewOnce) || message?.documentMessage);
