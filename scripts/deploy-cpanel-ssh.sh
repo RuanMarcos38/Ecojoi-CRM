@@ -23,7 +23,29 @@ probe_token=$(cat "$probe_token_file")
 
 stage=$(mktemp -d "$state/stage.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
-tar --no-same-owner -xzf - -C "$stage"
+if ! LC_ALL=C tar --no-same-owner -xzf - -C "$stage" 2>"$stage/extract.log"; then
+  if grep -Fq 'Disk quota exceeded' "$stage/extract.log" &&
+    [[ "$(realpath "$state")" == /home/ecojoi/repositories/.ecojoi-crm-releases ]] &&
+    [[ "$(cat "$app/DEPLOY_SOURCE_SHA")" == 7d7d42b4aa17dac093477126c225aa0901af9528 ]] &&
+    mkdir "$state/quota-cleanup-7d7d42b"; then
+    mapfile -t backups < <(
+      find "$state" -mindepth 1 -maxdepth 1 -type d -name 'rollback.*' -printf '%T@ %f\n' |
+        sort -n | cut -d' ' -f2-
+    )
+    # Remove up to two old rollbacks and always keep the newest one.
+    for index in 0 1; do
+      (( index + 1 < ${#backups[@]} )) || break
+      name=${backups[index]}
+      [[ "$name" =~ ^rollback\.[a-zA-Z0-9]{8}$ ]] || continue
+      candidate="$state/$name"
+      [[ -d "$candidate/runtime" && -f "$candidate/server.js" ]] || continue
+      rm -rf -- "$candidate"
+      echo "Backup antigo removido: $name"
+    done
+  fi
+  echo "Não foi possível extrair a versão. Execute novamente após verificar a cota." >&2
+  exit 1
+fi
 test "$(cat "$stage/DEPLOY_SOURCE_SHA")" = "$revision"
 test -f "$stage/server.js"
 test -f "$stage/runtime/server.js"
