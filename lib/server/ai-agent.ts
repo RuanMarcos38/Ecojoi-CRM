@@ -33,7 +33,7 @@ async function resolveBridge(tenantId: string) {
 
     return {
       endpoint: process.env.AI_AGENT_WEBHOOK_URL?.trim() || '',
-      token: process.env.AI_AGENT_WEBHOOK_TOKEN?.trim() || '',
+      token: process.env.AI_AGENT_WEBHOOK_TOKEN?.trim() || process.env.N8N_WEBHOOK_TOKEN?.trim() || '',
       source: 'default',
       workflowId: null,
       config: data?.ai_agent_config ?? {}
@@ -41,7 +41,7 @@ async function resolveBridge(tenantId: string) {
   } catch {
     return {
       endpoint: process.env.AI_AGENT_WEBHOOK_URL?.trim() || '',
-      token: process.env.AI_AGENT_WEBHOOK_TOKEN?.trim() || '',
+      token: process.env.AI_AGENT_WEBHOOK_TOKEN?.trim() || process.env.N8N_WEBHOOK_TOKEN?.trim() || '',
       source: 'default',
       workflowId: null,
       config: {}
@@ -111,7 +111,16 @@ async function knowledgeForTenant(tenantId: string) {
 
 export async function notifyAiAgent(event: AgentEvent) {
   const bridge = await resolveBridge(event.tenantId);
-  if (!bridge.endpoint) return { configured: false, delivered: false, source: bridge.source };
+  if (!bridge.endpoint) {
+    if (event.state === 'automatic') {
+      await recordN8nExecution({
+        tenantId: event.tenantId, conversationId: event.conversationId,
+        eventType: event.eventName ?? 'ecojoi.crm.ai.assigned', status: 'failed',
+        error: 'ai_agent_endpoint_not_configured'
+      }).catch(() => {});
+    }
+    return { configured: false, delivered: false, source: bridge.source };
+  }
 
   const eventName = event.eventName ?? (event.state === 'automatic' ? 'ecojoi.crm.ai.assigned' : 'ecojoi.crm.ai.released');
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, '');
@@ -119,13 +128,22 @@ export async function notifyAiAgent(event: AgentEvent) {
   const timeout = setTimeout(() => controller.abort(), 12000);
   const started = Date.now();
 
-  if (bridge.source === 'n8n') {
+  const logExecution = bridge.source === 'n8n' || event.state === 'automatic';
+  if (logExecution) {
     await recordN8nExecution({
       tenantId: event.tenantId,
       workflowId: bridge.workflowId,
       conversationId: event.conversationId,
       eventType: eventName,
       status: 'started'
+    }).catch(() => {});
+  }
+
+  async function recordFailure(reason: string) {
+    if (!logExecution) return;
+    await recordN8nExecution({
+      tenantId: event.tenantId, workflowId: bridge.workflowId, conversationId: event.conversationId,
+      eventType: eventName, status: 'failed', durationMs: Date.now() - started, error: reason
     }).catch(() => {});
   }
 
@@ -158,7 +176,7 @@ export async function notifyAiAgent(event: AgentEvent) {
       signal: controller.signal
     });
 
-    if (bridge.source === 'n8n') {
+    if (logExecution) {
       await recordN8nExecution({
         tenantId: event.tenantId,
         workflowId: bridge.workflowId,
@@ -170,11 +188,16 @@ export async function notifyAiAgent(event: AgentEvent) {
       }).catch(() => {});
     }
 
-    if (event.sendWebhookReply && response.ok && appUrl) {
+    if (event.sendWebhookReply && response.ok) {
+      if (!appUrl) {
+        await recordFailure('ai_agent_reply_url_not_configured');
+        return { configured: true, delivered: false, source: bridge.source };
+      }
       const token = process.env.N8N_WEBHOOK_TOKEN?.trim() || process.env.AI_AGENT_WEBHOOK_TOKEN?.trim();
-      const reply = await response.json();
+      const reply = await response.json().catch(() => null);
       if (!token || reply?.tenant_id !== event.tenantId || reply?.conversation_id !== event.conversationId
           || typeof reply?.body !== 'string' || !reply.body.trim()) {
+        await recordFailure(token ? 'ai_agent_invalid_workflow_reply' : 'ai_agent_reply_token_not_configured');
         return { configured: true, delivered: false, source: bridge.source };
       }
       const result = await fetch(appUrl + '/api/ai-agent/reply', {
@@ -192,22 +215,14 @@ export async function notifyAiAgent(event: AgentEvent) {
         cache: 'no-store',
         signal: AbortSignal.timeout(12000)
       });
+      if (!result.ok) await recordFailure(`ai_agent_reply_http_${result.status}`);
       return { configured: true, delivered: result.ok, source: bridge.source };
     }
 
     return { configured: true, delivered: response.ok, source: bridge.source };
   } catch (error) {
-    if (bridge.source === 'n8n') {
-      await recordN8nExecution({
-        tenantId: event.tenantId,
-        workflowId: bridge.workflowId,
-        conversationId: event.conversationId,
-        eventType: eventName,
-        status: 'failed',
-        durationMs: Date.now() - started,
-        error: error instanceof Error ? error.message : 'n8n_webhook_failed'
-      }).catch(() => {});
-    }
+    await recordFailure(error instanceof Error && error.name === 'AbortError'
+      ? 'ai_agent_webhook_timeout' : 'ai_agent_webhook_failed');
     return { configured: true, delivered: false, source: bridge.source };
   } finally {
     clearTimeout(timeout);
