@@ -60,6 +60,7 @@ export async function POST(req: Request) {
         tenant_id: input.tenant_id,
         conversation_id: input.conversation_id,
         direction: 'outbound',
+        sent_by_ai: true,
         body: input.body,
         status: initialStatus,
         message_type: 'text'

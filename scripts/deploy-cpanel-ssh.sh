@@ -26,10 +26,10 @@ trap 'rm -rf -- "$stage"' EXIT
 if ! LC_ALL=C tar --no-same-owner -xzf - -C "$stage" 2>"$stage/extract.log"; then
   if grep -Fq 'Disk quota exceeded' "$stage/extract.log" &&
     [[ "$(realpath "$state")" == /home/ecojoi/repositories/.ecojoi-crm-releases ]] &&
-    [[ "$(cat "$app/DEPLOY_SOURCE_SHA")" == a09e922f65f50e12aa2623a3a6ab75b416147ae8 ]] &&
-    [[ ! -e "$state/quota-cleanup-a09e922-done" ]]; then
+    [[ "$(cat "$app/DEPLOY_SOURCE_SHA")" == b6dcc5ff8ea8a8eea98e93ac959af1424d1c793c ]] &&
+    [[ ! -e "$state/quota-cleanup-b6dcc5f-done" ]]; then
     rm -rf -- "$stage"
-    mkdir "$state/quota-cleanup-a09e922-done"
+    mkdir "$state/quota-cleanup-b6dcc5f-done"
     backup_list=$(
       find "$state" -mindepth 1 -maxdepth 1 -type d -name 'rollback.*' -printf '%T@ %f\n' |
         sort -n | cut -d' ' -f2-

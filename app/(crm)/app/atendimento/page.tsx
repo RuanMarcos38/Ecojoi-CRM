@@ -21,6 +21,7 @@ type Message = {
   reply_to_provider_id?: string | null;
   whatsapp_reaction?: string | null;
   sender_user_id?: string | null;
+  sent_by_ai?: boolean;
   sender_name?: string | null;
   direction: string;
   body: string;
@@ -437,7 +438,7 @@ export default function Atendimento() {
     const recoveryInterval = window.setInterval(() => void recoverRecentReplies().catch(() => {}), 12000);
     const fallback = window.setInterval(() => {
       const now = Date.now();
-      if (document.hidden || (connected && now - lastFallback < 30000)) return;
+      if (document.hidden || (connected && queue !== 'automatic' && now - lastFallback < 30000)) return;
       lastFallback = now;
       refresh();
     }, 5000);
@@ -448,7 +449,7 @@ export default function Atendimento() {
       document.removeEventListener('visibilitychange', onVisibility);
       void supabase.removeChannel(channel);
     };
-  }, [me?.tenantId]);
+  }, [me?.tenantId, queue]);
   useEffect(() => {
     if (!recording) return;
     const timer = window.setInterval(() => setRecordSeconds(Math.floor((Date.now() - recordStartedAt.current) / 1000)), 500);
@@ -1221,7 +1222,7 @@ export default function Atendimento() {
   }
 
   function quoteAuthor(message: Message) {
-    return message.direction === 'outbound' ? message.sender_name || 'Equipe Ecojoi' : active?.contact?.name || 'Cliente';
+    return message.direction === 'outbound' ? (message.sent_by_ai ? 'Fernanda' : message.sender_name || 'Equipe Ecojoi') : active?.contact?.name || 'Cliente';
   }
 
   function replyToMessage(message: Message) {
@@ -1252,6 +1253,9 @@ export default function Atendimento() {
     return (
       <div key={message.id} id={`message-${message.id}`} tabIndex={-1} className={`${styles.messageRow} ${message.direction === 'outbound' ? styles.outbound : styles.inbound}`}>
         <div className={styles.messageBubble}>
+          {message.direction === 'outbound' && message.sent_by_ai && (
+            <div className="message-agent"><Bot size={16}/><strong>Fernanda</strong></div>
+          )}
           {message.direction === 'outbound' && message.sender_user_id && message.sender_name && (
             <div className="message-agent"><AgentAvatar name={message.sender_name} userId={message.sender_user_id}/><strong>{message.sender_name}</strong></div>
           )}
@@ -1443,7 +1447,7 @@ export default function Atendimento() {
           {attendanceFeedback?.id === active.id && <p className={styles.transferFeedback} role="status">{attendanceFeedback.message}</p>}
 
           {templateOpen && active.channel === 'whatsapp' && <div className={styles.templatePanel}><div className={styles.templateHeader}><strong>Templates aprovados</strong><button type="button" className={styles.roundButton} onClick={() => setTemplateOpen(false)}><X size={16}/></button></div><div className={styles.templateList}>{templates.filter(t => t.status?.toUpperCase() === 'APPROVED').map(t => <button key={t.id} type="button" onClick={() => void sendTemplate(t)} disabled={!templatePreview(t)} title={templatePreview(t) || 'Template sem texto sincronizado'}><span><b>{t.name}</b><small>{t.language} · {t.category ?? 'WhatsApp'}</small><small style={{whiteSpace:'pre-wrap', overflowWrap:'anywhere'}}>{templatePreview(t) || 'Sincronize o conteúdo deste template antes de enviar'}</small></span><Send size={14}/></button>)}</div></div>}
-          {active.status !== 'closed' && active.attendance_state === 'automatic' && <div className={`${styles.modeBanner} ${styles.aiBanner}`}><Bot size={17}/><div><b>{aiAgentEnabled ? 'Agente de IA atendendo' : 'Modo automático selecionado'}</b><span>{aiAgentEnabled ? 'Assuma o atendimento para responder manualmente.' : 'Ative o Agente de IA nas configurações da empresa para respostas automáticas.'}</span></div></div>}
+          {active.status !== 'closed' && active.attendance_state === 'automatic' && <div className={`${styles.modeBanner} ${styles.aiBanner}`}><Bot size={17}/><div><b>{aiAgentEnabled ? 'Fernanda atendendo' : 'Modo automático selecionado'}</b><span>{aiAgentEnabled ? 'Assuma o atendimento para responder manualmente.' : 'Ative o Agente de IA nas configurações da empresa para respostas automáticas.'}</span></div></div>}
           {active.status !== 'closed' && active.attendance_state === 'waiting' && <div className={`${styles.modeBanner} ${styles.waitingBanner}`}><Clock3 size={17}/><div><b>Aguardando atendimento</b><span>Assuma esta conversa para liberar texto, áudio, emojis e anexos.</span></div></div>}
 
           <div className={styles.messages} ref={messagesRef}>{activeMessages.length ? activeMessages.map(renderMessage) : <div className={styles.empty}>Envie a primeira mensagem deste atendimento.</div>}</div>
@@ -1514,7 +1518,7 @@ export default function Atendimento() {
 
           <hr/>
           <b>Status do atendimento</b>
-          <div className={styles.ownerCard}>{active.attendance_state === 'automatic' ? <Bot size={18}/> : active.attendance_state === 'in_service' ? <Headphones size={18}/> : <Clock3 size={18}/>}<div><strong>{STATE_LABEL[active.attendance_state]}</strong><span>{active.attendance_state === 'automatic' ? 'Agente de IA' : active.attendance_state === 'in_service' ? 'Operador humano' : 'Fila aguardando'}</span></div></div>
+          <div className={styles.ownerCard}>{active.attendance_state === 'automatic' ? <Bot size={18}/> : active.attendance_state === 'in_service' ? <Headphones size={18}/> : <Clock3 size={18}/>}<div><strong>{STATE_LABEL[active.attendance_state]}</strong><span>{active.attendance_state === 'automatic' ? 'Fernanda' : active.attendance_state === 'in_service' ? 'Operador humano' : 'Fila aguardando'}</span></div></div>
 
           {(active.ai_summary||active.ai_next_action)&&<>
             <hr/>
