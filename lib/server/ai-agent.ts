@@ -131,6 +131,11 @@ export async function notifyAiAgent(event: AgentEvent) {
 
   try {
     const knowledge = await knowledgeForTenant(event.tenantId);
+    const autoTriage = event.channel === 'whatsapp' && bridge.config.auto_triage_new_whatsapp === true;
+    const agentConfig = autoTriage ? {
+      ...bridge.config,
+      rules: (bridge.config.rules ?? '') + '\nSe o cliente pedir um vendedor ou atendente, encaminhe imediatamente, mesmo com dados faltantes. Também encaminhe quando os dados necessários para a cotação estiverem completos, incluindo e-mail e endereço completo com CEP para entrega. Nesses dois casos, devolva exatamente aguardando_vendedor no campo next_action e informe que o atendimento ficará aguardando a equipe. Use esse código somente nesses casos. Continue respondendo dúvidas e fazendo uma pergunta por vez enquanto houver dados necessários e o cliente não pedir um vendedor.'
+    } : bridge.config;
     const response = await fetch(bridge.endpoint, {
       method: 'POST',
       headers: {
@@ -145,7 +150,7 @@ export async function notifyAiAgent(event: AgentEvent) {
         channel: event.channel ?? null,
         contact: event.contact ?? null,
         messages: event.messages ?? [],
-        agent_config: bridge.config,
+        agent_config: agentConfig,
         knowledge,
         reply_url: appUrl ? appUrl + '/api/ai-agent/reply' : null
       }),
@@ -180,7 +185,8 @@ export async function notifyAiAgent(event: AgentEvent) {
           conversation_id: event.conversationId,
           body: reply.body.trim().slice(0, 4000),
           summary: typeof reply.summary === 'string' ? reply.summary.slice(0, 8000) : null,
-          next_action: typeof reply.next_action === 'string' ? reply.next_action.slice(0, 2000) : null
+          next_action: typeof reply.next_action === 'string' ? reply.next_action.slice(0, 2000) : null,
+          handoff_to_waiting: autoTriage && reply.next_action === 'aguardando_vendedor'
         }),
         redirect: 'error',
         cache: 'no-store',
