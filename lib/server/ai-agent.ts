@@ -125,7 +125,8 @@ export async function notifyAiAgent(event: AgentEvent) {
   const eventName = event.eventName ?? (event.state === 'automatic' ? 'ecojoi.crm.ai.assigned' : 'ecojoi.crm.ai.released');
   const appUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, '');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  // The workflow can run attachment analysis and generate the reply before returning.
+  const timeout = setTimeout(() => controller.abort(), event.sendWebhookReply ? 45_000 : 12_000);
   const started = Date.now();
 
   const logExecution = bridge.source === 'n8n' || event.state === 'automatic';
