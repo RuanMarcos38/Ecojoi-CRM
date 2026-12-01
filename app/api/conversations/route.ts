@@ -140,17 +140,17 @@ export async function POST(req: Request) {
       if (!updated) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
     }
 
-    if (body.channel === 'whatsapp') {
+    if (body.channel === 'whatsapp' || body.channel === 'internal') {
       const { data: existing, error: lookupError } = await supabase.from('conversations')
         .select('id,attendance_state,assigned_to').eq('tenant_id', ctx.tenantId).eq('contact_id', contact.id)
-        .eq('channel', 'whatsapp').neq('status', 'closed')
+        .eq('channel', body.channel).neq('status', 'closed')
         .order('last_inbound_at', { ascending: false, nullsFirst: false })
-      .order('last_outbound_at', { ascending: false, nullsFirst: false })
-      .order('updated_at', { ascending: false }).limit(1).maybeSingle();
+        .order('last_outbound_at', { ascending: false, nullsFirst: false })
+        .order('updated_at', { ascending: false }).limit(1).maybeSingle();
       if (lookupError) throw lookupError;
       if (existing?.assigned_to && existing.assigned_to !== ctx.userId) return NextResponse.json({ error: 'conversation_assigned_elsewhere' }, { status: 409 });
       if (existing) return NextResponse.json({ data: existing });
-      if (!phone && !contact.phone) return NextResponse.json({ error: 'phone_required' }, { status: 409 });
+      if (body.channel === 'whatsapp' && !phone && !contact.phone) return NextResponse.json({ error: 'phone_required' }, { status: 409 });
     }
 
     const { data, error } = await supabase
