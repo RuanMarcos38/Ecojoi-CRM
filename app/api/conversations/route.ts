@@ -32,6 +32,7 @@ export async function GET(request: Request) {
     const target = params.get('id');
     const quoted = params.get('quoted');
     const hydrate = params.get('hydrate');
+    const search = params.get('search')?.trim().slice(0, 120);
     if (quoted !== null && (!target || !quoted.trim() || quoted.length > 512)) {
       return NextResponse.json({ error: 'invalid_payload' }, { status: 400 });
     }
@@ -44,6 +45,15 @@ export async function GET(request: Request) {
       query = query.or(`assigned_to.eq.${ctx.userId},and(assigned_to.is.null,status.neq.closed,attendance_state.in.(waiting,automatic))`);
     }
     if (target) query = query.eq('id', target);
+    if (!target && search && search.length >= 2) {
+      const { data: matches, error: searchError } = await supabase.rpc('search_attendance_conversations', {
+        p_tenant: ctx.tenantId, p_term: search, p_assignee: canViewTeamAttendance(ctx.role) ? null : ctx.userId
+      });
+      if (searchError) throw searchError;
+      const ids = ((matches ?? []) as { id: string }[]).map(match => match.id);
+      if (!ids.length) return NextResponse.json({ data: [] });
+      query = query.in('id', ids);
+    }
     if (quoted) query = query.eq('messages.provider_message_id', quoted.trim());
     const { data, error } = await query.order('updated_at', { ascending: false }).limit(target ? 1 : 100);
 

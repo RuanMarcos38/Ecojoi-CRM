@@ -176,6 +176,24 @@ export default function Atendimento() {
     try { localStorage.setItem('ecojoi:attendance:font-size', String(size)); } catch {}
   }
   const [search, setSearch] = useState('');
+  const [searchResults, setSearchResults] = useState<{ term: string; items: Conversation[] } | null>(null);
+  const searchTerm = search.trim().slice(0, 120);
+  useEffect(() => {
+    if (searchTerm.length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ search: searchTerm, hydrate: '' });
+        const response = await fetch(`/api/conversations?${params}`, { cache: 'no-store', signal: controller.signal });
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (!controller.signal.aborted) setSearchResults({ term: searchTerm, items: data ?? [] });
+      } catch {
+        // Keep searching the conversations already loaded when the request fails.
+      }
+    }, 250);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [searchTerm]);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const text = activeId ? drafts[activeId] ?? '' : '';
   function setText(value: string | ((current: string) => string)) {
@@ -506,17 +524,20 @@ export default function Atendimento() {
   const activeAttendantFilter = filterByAttendant ? attendantFilter : '';
 
   const filtered = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    const matching = items.filter(item => {
-      if ((item.status === 'closed') !== showFinished) return false;
+    const needle = searchTerm.toLowerCase();
+    const remote = searchResults?.term === searchTerm ? searchResults.items : [];
+    const remoteIds = new Set(remote.map(item => item.id));
+    const candidates = new Map([...remote, ...items].map(item => [item.id, item]));
+    const matching = [...candidates.values()].filter(item => {
+      if (!needle && (item.status === 'closed') !== showFinished) return false;
       if (showFinished && item.channel === 'whatsapp' && openWhatsApp.has(conversationListKey(item))) return false;
-      if (!showFinished && (item.attendance_state ?? 'waiting') !== queue) return false;
+      if (!needle && !showFinished && (item.attendance_state ?? 'waiting') !== queue) return false;
       if (unreadOnly && unreadCount(item) === 0 && !(item.id === activeId && item.id === explicitlyOpened)) return false;
       if (activeAttendantFilter && (activeAttendantFilter === 'unassigned' ? Boolean(item.assigned_to) : item.assigned_to !== activeAttendantFilter)) return false;
       if (tagFilter && !item.contact?.contact_tags?.some(({ tag }) => tag?.id === tagFilter)) return false;
       if (channelFilter && item.channel !== channelFilter) return false;
       if (originFilter && acquisitionSource(item.contact) !== originFilter) return false;
-      if (!needle) return true;
+      if (!needle || remoteIds.has(item.id)) return true;
       const last = item.messages?.[item.messages.length - 1]?.body ?? '';
       return `${item.contact?.name ?? ''} ${item.contact?.email ?? ''} ${item.contact?.phone ?? ''} ${last}`.toLowerCase().includes(needle);
     }).sort((a, b) => {
@@ -534,8 +555,9 @@ export default function Atendimento() {
     }
     const grouped = [...distinct.values()].sort((a, b) => conversationActivity(b) - conversationActivity(a));
     return oldestFirst ? grouped.reverse() : grouped;
-  }, [items, openWhatsApp, queue, showFinished, search, activeAttendantFilter, tagFilter, channelFilter, originFilter, oldestFirst, unreadOnly, readState, readKey, activeId, explicitlyOpened]);
+  }, [items, openWhatsApp, queue, showFinished, searchTerm, searchResults, activeAttendantFilter, tagFilter, channelFilter, originFilter, oldestFirst, unreadOnly, readState, readKey, activeId, explicitlyOpened]);
   useEffect(() => {
+    if (searchTerm) return;
     const current = items.find(item => item.id === activeId);
     const reopened = showFinished && current?.status === 'closed' && current.channel === 'whatsapp'
       ? openWhatsApp.get(conversationListKey(current)) : undefined;
@@ -551,7 +573,7 @@ export default function Atendimento() {
     if (current && Boolean(current.status === 'closed') === showFinished &&
       filtered.some(item => conversationListKey(item) === conversationListKey(current))) return;
     setActiveId(filtered[0]?.id ?? null);
-  }, [filtered, activeId, items, openWhatsApp, showFinished]);
+  }, [filtered, activeId, items, openWhatsApp, showFinished, searchTerm]);
 
   useEffect(()=>{
     if(!activeId){setNotes([]);return;}
@@ -1378,7 +1400,7 @@ export default function Atendimento() {
             const last = conversation.messages?.[conversation.messages.length - 1];
             const unread = unreadCount(conversation);
             const timestamp = conversationActivity(conversation);
-            return <button className={`${styles.conversation} ${active && conversationListKey(active) === conversationListKey(conversation) ? styles.conversationActive : ''}`} key={conversation.id} onClick={() => { pinnedConversation.current = null; setActiveId(conversation.id); setExplicitlyOpened(conversation.id); setMobileChatOpen(true); }}>
+            return <button className={`${styles.conversation} ${active && conversationListKey(active) === conversationListKey(conversation) ? styles.conversationActive : ''}`} key={conversation.id} onClick={() => { if (searchTerm) { void focusConversation(conversation.id); return; } pinnedConversation.current = null; setActiveId(conversation.id); setExplicitlyOpened(conversation.id); setMobileChatOpen(true); }}>
               <ContactAvatar id={conversation.contact?.id} name={conversation.contact?.name??'Contato'} enabled={conversation.channel==='whatsapp'} className={styles.avatar}/>
               <span className={styles.conversationCopy}>
                 <span className={styles.conversationName}><b>{conversation.contact?.name ?? 'Contato'}</b><small>{timestamp ? formatTime(new Date(timestamp).toISOString()) : ''}</small></span>
