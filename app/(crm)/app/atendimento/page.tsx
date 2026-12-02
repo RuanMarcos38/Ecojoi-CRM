@@ -533,7 +533,7 @@ export default function Atendimento() {
       if (showFinished && item.channel === 'whatsapp' && openWhatsApp.has(conversationListKey(item))) return false;
       if (!needle && !showFinished && (item.attendance_state ?? 'waiting') !== queue) return false;
       if (unreadOnly && unreadCount(item) === 0 && !(item.id === activeId && item.id === explicitlyOpened)) return false;
-      if (activeAttendantFilter && (activeAttendantFilter === 'unassigned' ? Boolean(item.assigned_to) : item.assigned_to !== activeAttendantFilter)) return false;
+      if (activeAttendantFilter && (!needle || item.status === 'closed' || item.attendance_state === 'in_service') && (activeAttendantFilter === 'unassigned' ? Boolean(item.assigned_to) : item.assigned_to !== activeAttendantFilter)) return false;
       if (tagFilter && !item.contact?.contact_tags?.some(({ tag }) => tag?.id === tagFilter)) return false;
       if (channelFilter && item.channel !== channelFilter) return false;
       if (originFilter && acquisitionSource(item.contact) !== originFilter) return false;
@@ -1396,7 +1396,7 @@ export default function Atendimento() {
         </div>
         <button type="button" className="btn btn-secondary" aria-pressed={showFinished} onClick={() => setShowFinished(value => !value)}>Finalizados</button>
         <div className={styles.conversationList}>
-          {loading ? <div className={styles.empty}>Carregando...</div> : filtered.length === 0 ? <div className={styles.empty}>Nenhuma conversa nesta fila.</div> : filtered.map(conversation => {
+          {loading ? <div className={styles.empty}>Carregando...</div> : filtered.length === 0 ? <div className={styles.empty}>{searchTerm ? 'Nenhuma conversa corresponde à busca.' : 'Nenhuma conversa nesta fila.'}</div> : filtered.map(conversation => {
             const last = conversation.messages?.[conversation.messages.length - 1];
             const unread = unreadCount(conversation);
             const timestamp = conversationActivity(conversation);
