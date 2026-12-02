@@ -35,7 +35,7 @@ export async function GET(req:Request){
     ]);
 
     const data:any[]=[];
-    for(const row of contacts.data??[])data.push({id:row.id,type:'contact',title:row.name,subtitle:row.phone??row.email??row.status,href:'/app/contatos'});
+    for(const row of contacts.data??[])data.push({id:row.id,type:'contact',title:row.name,subtitle:row.phone??row.email??row.status,href:`/app/contatos?contato=${encodeURIComponent(String(row.id))}`});
     for(const row of deals.data??[])data.push({id:row.id,type:'deal',title:row.title,subtitle:`Negócio · ${row.stage}`,href:'/app/pipeline'});
     for(const row of tasks.data??[])data.push({id:row.id,type:'task',title:row.title,subtitle:`Tarefa · ${row.status}`,href:'/app/tarefas'});
     for(const row of messages.data??[])data.push({id:row.id,type:'message',title:String(row.body).slice(0,90),subtitle:'Mensagem',href:'/app/atendimento'});

@@ -1,11 +1,12 @@
 'use client';
 
-import { FormEvent, useEffect, useMemo, useState } from 'react';
+import { FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
 import {
   BriefcaseBusiness, Building2, Download, Filter, GitMerge, Mail, MessageSquare,
   Phone, Plus, Search, Tag, Trash2, Upload, UserCheck, UsersRound, UserX, X
 } from 'lucide-react';
 import styles from '../commercial.module.css';
+import { useRouter, useSearchParams } from 'next/navigation';
 import ContactImport from '@/components/ContactImport';
 
 type ContactStatus='lead'|'active'|'inactive';
@@ -36,6 +37,22 @@ const tempLabel={cold:'Frio',warm:'Morno',hot:'Quente'};
 function initials(name:string){return name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'EC';}
 
 export default function Contatos(){
+  return <Suspense fallback={null}><ContactList /></Suspense>;
+}
+
+function ContactList(){
+  const router = useRouter();
+  const contactId = useSearchParams().get('contato');
+  const [focused, setFocused] = useState<{ id: string; row: Contact | null } | null>(null);
+  useEffect(() => {
+    if (!contactId) return;
+    const controller = new AbortController();
+    void fetch(`/api/contacts/${encodeURIComponent(contactId)}`, { cache: 'no-store', signal: controller.signal })
+      .then(async response => response.ok ? (await response.json()).data as Contact : null)
+      .then(row => { if (!controller.signal.aborted) setFocused({ id: contactId, row }); })
+      .catch(() => { if (!controller.signal.aborted) setFocused({ id: contactId, row: null }); });
+    return () => controller.abort();
+  }, [contactId]);
   const [rows,setRows]=useState<Contact[]>([]);
   const [organizations,setOrganizations]=useState<Organization[]>([]);
   const [tags,setTags]=useState<TagItem[]>([]);
@@ -82,13 +99,17 @@ export default function Contatos(){
   },[rows]);
 
   const filteredRows=useMemo(()=>{
+    if (contactId) {
+      const contact = rows.find(row => row.id === contactId) ?? (focused?.id === contactId ? focused.row : null);
+      return contact ? [contact] : [];
+    }
     const term=query.trim().toLowerCase();
     return rows.filter(row=>{
       const org=Array.isArray(row.organization)?row.organization[0]:row.organization;
       const text=[row.name,row.email,row.phone,row.source,org?.name].filter(Boolean).join(' ').toLowerCase();
       return(!term||text.includes(term))&&(statusFilter==='all'||row.status===statusFilter);
     });
-  },[query,rows,statusFilter]);
+  },[query,rows,statusFilter,contactId,focused]);
 
   async function submit(event:FormEvent<HTMLFormElement>){
     event.preventDefault();setSaving(true);setError('');setNotice('');
@@ -203,6 +224,7 @@ export default function Contatos(){
     </section>
 
     <section className={styles.toolbar}>
+      {contactId && <button type="button" className="btn btn-secondary" onClick={() => router.replace('/app/contatos')}>Mostrar todos os contatos</button>}
       <label className={styles.searchField}><Search size={17}/><input value={query} onChange={event=>setQuery(event.target.value)} placeholder="Buscar nome, e-mail, telefone, origem ou empresa"/></label>
       <label className={styles.selectField}><Filter size={16}/><select value={statusFilter} onChange={event=>setStatusFilter(event.target.value as 'all'|ContactStatus)}><option value="all">Todos os status</option><option value="lead">Leads</option><option value="active">Ativos</option><option value="inactive">Inativos</option></select></label>
       <label className={styles.selectField}><GitMerge size={16}/><span>{duplicates.length} grupo(s) duplicado(s)</span></label>
